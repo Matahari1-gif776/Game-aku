@@ -3,6 +3,7 @@ plugins {
 }
 
 android {
+    buildFeatures { buildConfig true }
     namespace 'com.matahari.tuner'
     compileSdk 35
 
@@ -10,8 +11,8 @@ android {
         applicationId 'com.matahari.tuner'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     compileOptions {

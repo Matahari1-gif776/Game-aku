@@ -81,5 +81,13 @@ public class TunerView extends View {
             canvas.drawText(String.format("%.1f Hz   (%+.0f cent)", hz, cents), w / 2, h * 0.75f, paint);
         }
         canvas.drawText(advice, w / 2, h * 0.68f, paint);
+
+        // versi dan kredit
+        paint.setColor(Color.rgb(233, 214, 170));
+        paint.setTextSize(w * 0.045f);
+        canvas.drawText("Bujangga Tuner v" + BuildConfig.VERSION_NAME, w / 2, h * 0.89f, paint);
+        paint.setColor(Color.GRAY);
+        paint.setTextSize(w * 0.035f);
+        canvas.drawText("by Ams Jelapang", w / 2, h * 0.93f, paint);
     }
 }
