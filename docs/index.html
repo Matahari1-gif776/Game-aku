@@ -16,11 +16,19 @@
   button { position: fixed; left: 50%; top: 48%; transform: translate(-50%, -50%);
     font: bold 18px system-ui, sans-serif; color: #2e2118; background: #e9d6aa;
     border: 0; border-radius: 999px; padding: 14px 34px; }
+  button { white-space: nowrap; }
+  #help { position: fixed; left: 8%; right: 8%; top: 52%; bottom: 17%; margin: 0; padding: 16px;
+    display: flex; align-items: center; justify-content: center; overflow: auto;
+    font: 15px/1.5 system-ui, sans-serif; color: #e9d6aa; background: #2e2118;
+    border: 2px solid #e9d6aa; border-radius: 16px; text-align: center; white-space: pre-line; }
+  #help[hidden] { display: none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<button id="start">Mula tune</button>
+<button id="start">&#127908; Hidupkan mic</button>
+<p id="help">Tekan butang "Hidupkan mic",
+kemudian pilih Allow / Benarkan.</p>
 <script src="pitch.js"></script>
 <script>
 const NAMES = ["E2", "A2", "D3", "G3", "B3", "E4"];
@@ -28,7 +36,9 @@ const HZ = [82.41, 110, 146.83, 196, 246.94, 329.63];
 const CREAM = "#e9d6aa", DIM = "#786c56", GREEN = "#8cdc5a", ORANGE = "#f0a532";
 const canvas = document.getElementById("c"), g = canvas.getContext("2d");
 const button = document.getElementById("start");
-let string = -1, hz = 0, cents = 0, message = "Tekan Mula tune";
+const help = document.getElementById("help");
+const showHelp = t => { help.textContent = t; help.hidden = !t; };
+let string = -1, hz = 0, cents = 0, message = "Mic belum dihidupkan";
 let audio = null;
 
 const zone = c => Math.abs(c) <= 10 ? GREEN : Math.abs(c) <= 25 ? "#e6d750" : Math.abs(c) <= 38 ? ORANGE : "#e16428";
@@ -113,6 +123,7 @@ function draw() {
 }
 
 async function start() {
+  showHelp("Kalau keluar soalan pasal mikrofon,\ntekan Allow / Benarkan.");
   try {
     // AudioContext mesti dibuat terus selepas tap (syarat Safari)
     const context = new (window.AudioContext || window.webkitAudioContext)();
@@ -131,11 +142,13 @@ async function start() {
       if (f > 0) setPitch(f);
     }, 100) };
     button.hidden = true;
+    showHelp("");
     message = "Petik satu tali";
   } catch (e) {
-    message = "Mikrofon tak boleh dibuka";
-    button.hidden = true;
-    setTimeout(() => { button.hidden = false; }, 2500);
+    message = "";
+    showHelp(e && e.name === "NotAllowedError"
+      ? "Mic disekat.\n\niPhone: tekan aA atau ... di address bar > Website Settings > Microphone > Allow\n\nAndroid: tekan ikon di sebelah alamat > Permissions > Microphone > Allow\n\nLepas tu refresh page."
+      : "Mic tak boleh dibuka.\nBuka link ni dalam Safari atau Chrome\n(bukan dari dalam app lain), lepas tu cuba lagi.");
   }
   draw();
 }
@@ -148,8 +161,9 @@ document.addEventListener("visibilitychange", () => {
   audio.context.close();
   audio = null;
   button.hidden = false;
+  showHelp('Tekan butang "Hidupkan mic" untuk sambung.');
   string = -1;
-  message = "Tekan Mula tune";
+  message = "Mic belum dihidupkan";
   draw();
 });
 
