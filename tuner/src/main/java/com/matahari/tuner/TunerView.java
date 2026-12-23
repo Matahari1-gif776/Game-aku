@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.view.View;
 
 public class TunerView extends View {
@@ -42,52 +44,114 @@ public class TunerView extends View {
         invalidate();
     }
 
+    private static final int CREAM = Color.rgb(233, 214, 170);
+    private static final int DIM = Color.rgb(120, 108, 86);
+    private static final int WOOD = Color.rgb(46, 33, 24);
+    private static final int RUST = Color.rgb(165, 72, 42);
+    private static final int GREEN = Color.rgb(140, 220, 90);
+
+    private final RectF rect = new RectF();
+    private final Typeface serif = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC);
+
+    private static int zone(double c) {
+        double a = Math.abs(c);
+        if (a <= 10) return GREEN;
+        if (a <= 25) return Color.rgb(230, 215, 80);
+        if (a <= 38) return Color.rgb(240, 165, 50);
+        return Color.rgb(225, 100, 40);
+    }
+
+    private void text(Canvas canvas, String s, float x, float y, float size, int color, Typeface face) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setTextSize(size);
+        paint.setTypeface(face);
+        canvas.drawText(s, x, y, paint);
+    }
+
+    private void line(Canvas canvas, float x1, float y1, float x2, float y2, float width, int color) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(width);
+        paint.setColor(color);
+        canvas.drawLine(x1, y1, x2, y2, paint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         float w = getWidth(), h = getHeight();
-        canvas.drawColor(Color.rgb(16, 20, 24));
-        boolean inTune = string >= 0 && Math.abs(cents) <= 5;
-        int color = inTune ? Color.rgb(90, 210, 120) : Color.rgb(240, 170, 60);
+        float u = Math.min(w, h / 1.9f);
+        float mid = w / 2;
+        canvas.drawColor(Color.rgb(17, 15, 13));
 
-        // senarai tali
-        paint.setTextSize(w * 0.06f);
+        // bingkai krim
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(u * 0.008f);
+        paint.setColor(CREAM);
+        rect.set(u * 0.025f, u * 0.025f, w - u * 0.025f, h - u * 0.025f);
+        canvas.drawRoundRect(rect, u * 0.08f, u * 0.08f, paint);
+
+        text(canvas, "Bujangga", mid, h * 0.075f, u * 0.11f, CREAM, serif);
+        text(canvas, "\u2014  T U N E R  \u2014", mid, h * 0.075f + u * 0.065f, u * 0.038f, CREAM, Typeface.DEFAULT);
+
+        // meter lengkung: -50 hingga +50 cent
+        boolean found = string >= 0;
+        boolean inTune = found && Math.abs(cents) <= 5;
+        float cy = h * 0.35f, r = u * 0.42f;
+        for (int c = -50; c <= 50; c += 5) {
+            double a = Math.toRadians(c * 1.4);
+            float sin = (float) Math.sin(a), cos = (float) Math.cos(a);
+            float inner = c % 25 == 0 ? r * 0.86f : r * 0.91f;
+            line(canvas, mid + sin * inner, cy - cos * inner, mid + sin * r, cy - cos * r, u * 0.016f, zone(c));
+        }
+        line(canvas, mid, cy - r * 1.06f, mid, cy - r * 1.14f, u * 0.025f, GREEN);
+        if (found) {
+            double a = Math.toRadians(Math.max(-50, Math.min(50, cents)) * 1.4);
+            float sin = (float) Math.sin(a), cos = (float) Math.cos(a);
+            line(canvas, mid + sin * r * 0.66f, cy - cos * r * 0.66f,
+                    mid + sin * r * 1.04f, cy - cos * r * 1.04f, u * 0.022f, inTune ? GREEN : CREAM);
+        }
+
+        text(canvas, found ? NAMES[string] : "--", mid, h * 0.37f, u * 0.23f, inTune ? GREEN : CREAM, serif);
+        if (found) {
+            text(canvas, String.format("%.1f Hz   (%+.0f cent)", hz, cents), mid, h * 0.43f, u * 0.045f, DIM, Typeface.DEFAULT);
+        }
+        String advice = !found ? message : inTune ? "Ngam!" : cents < 0 ? "Rendah: ketatkan tali" : "Tinggi: longgarkan tali";
+        text(canvas, advice, mid, h * 0.48f, u * 0.06f, inTune ? GREEN : CREAM, Typeface.DEFAULT_BOLD);
+
+        // kepala gitar
+        rect.set(mid - u * 0.18f, h * 0.52f, mid + u * 0.18f, h * 0.80f);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(WOOD);
+        canvas.drawRoundRect(rect, u * 0.07f, u * 0.07f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(u * 0.008f);
+        paint.setColor(CREAM);
+        canvas.drawRoundRect(rect, u * 0.07f, u * 0.07f, paint);
+
+        // tali 0-2 di kiri (E2 paling bawah), 3-5 di kanan
         for (int i = 0; i < NAMES.length; i++) {
-            paint.setColor(i == string ? color : Color.GRAY);
-            canvas.drawText(NAMES[i], w * (i + 0.5f) / NAMES.length, h * 0.12f, paint);
-        }
+            boolean leftSide = i < 3;
+            int row = leftSide ? 2 - i : i - 3;
+            float y = h * (0.565f + 0.0925f * row);
+            float side = leftSide ? -1 : 1;
+            float peg = mid + side * u * 0.31f;
+            float post = mid + side * u * 0.11f;
+            int color = i == string ? (inTune ? GREEN : Color.rgb(240, 165, 50)) : CREAM;
+            float nut = mid + side * u * (0.025f + 0.03f * (2 - row));
+            line(canvas, post, y, nut, h * 0.80f, u * 0.005f, color);
+            line(canvas, post, y, peg, y, u * 0.015f, DIM);
 
-        paint.setColor(string >= 0 ? color : Color.WHITE);
-        paint.setTextSize(w * 0.35f);
-        canvas.drawText(string >= 0 ? NAMES[string] : "--", w / 2, h * 0.36f, paint);
-
-        // meter -50 hingga +50 cent
-        float y = h * 0.55f, left = w * 0.08f, right = w * 0.92f;
-        paint.setColor(Color.GRAY);
-        paint.setStrokeWidth(6);
-        canvas.drawLine(left, y, right, y, paint);
-        canvas.drawLine(w / 2, y - 40, w / 2, y + 40, paint);
-        if (string >= 0) {
-            float x = w / 2 + (float) (Math.max(-50, Math.min(50, cents)) / 50) * (right - left) / 2;
+            paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            paint.setStrokeWidth(14);
-            canvas.drawLine(x, y - 90, x, y + 90, paint);
+            canvas.drawCircle(post, y, u * 0.022f, paint);
+            canvas.drawCircle(peg, y, u * 0.063f, paint);
+            text(canvas, NAMES[i], peg, y + u * 0.018f, u * 0.05f, WOOD, Typeface.DEFAULT_BOLD);
         }
 
-        paint.setColor(Color.WHITE);
-        paint.setTextSize(w * 0.065f);
-        String advice = message;
-        if (string >= 0) {
-            advice = inTune ? "Ngam!" : cents < 0 ? "Rendah: ketatkan tali" : "Tinggi: longgarkan tali";
-            canvas.drawText(String.format("%.1f Hz   (%+.0f cent)", hz, cents), w / 2, h * 0.75f, paint);
-        }
-        canvas.drawText(advice, w / 2, h * 0.68f, paint);
+        line(canvas, w * 0.18f, h * 0.84f, w * 0.82f, h * 0.84f, u * 0.008f, RUST);
 
         // versi dan kredit
-        paint.setColor(Color.rgb(233, 214, 170));
-        paint.setTextSize(w * 0.045f);
-        canvas.drawText("Bujangga Tuner v" + BuildConfig.VERSION_NAME, w / 2, h * 0.89f, paint);
-        paint.setColor(Color.GRAY);
-        paint.setTextSize(w * 0.035f);
-        canvas.drawText("by Ams Jelapang", w / 2, h * 0.93f, paint);
+        text(canvas, "Bujangga Tuner v" + BuildConfig.VERSION_NAME, mid, h * 0.89f, u * 0.045f, CREAM, Typeface.DEFAULT);
+        text(canvas, "by Ams Jelapang", mid, h * 0.925f, u * 0.035f, DIM, Typeface.DEFAULT);
     }
 }
