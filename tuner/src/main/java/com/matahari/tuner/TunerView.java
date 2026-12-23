@@ -96,7 +96,7 @@ public class TunerView extends View {
         // meter lengkung: -50 hingga +50 cent
         boolean found = string >= 0;
         boolean inTune = found && Math.abs(cents) <= 5;
-        float cy = h * 0.35f, r = u * 0.42f;
+        float cy = h * 0.37f, r = u * 0.40f;
         for (int c = -50; c <= 50; c += 5) {
             double a = Math.toRadians(c * 1.4);
             float sin = (float) Math.sin(a), cos = (float) Math.cos(a);
@@ -111,12 +111,12 @@ public class TunerView extends View {
                     mid + sin * r * 1.04f, cy - cos * r * 1.04f, u * 0.022f, inTune ? GREEN : CREAM);
         }
 
-        text(canvas, found ? NAMES[string] : "--", mid, h * 0.37f, u * 0.23f, inTune ? GREEN : CREAM, serif);
+        text(canvas, found ? NAMES[string] : "--", mid, h * 0.39f, u * 0.22f, inTune ? GREEN : CREAM, serif);
         if (found) {
-            text(canvas, String.format("%.1f Hz   (%+.0f cent)", hz, cents), mid, h * 0.43f, u * 0.045f, DIM, Typeface.DEFAULT);
+            text(canvas, String.format("%.1f Hz   (%+.0f cent)", hz, cents), mid, h * 0.44f, u * 0.045f, DIM, Typeface.DEFAULT);
         }
         String advice = !found ? message : inTune ? "Ngam!" : cents < 0 ? "Rendah: ketatkan tali" : "Tinggi: longgarkan tali";
-        text(canvas, advice, mid, h * 0.48f, u * 0.06f, inTune ? GREEN : CREAM, Typeface.DEFAULT_BOLD);
+        text(canvas, advice, mid, h * 0.487f, u * 0.055f, inTune ? GREEN : CREAM, Typeface.DEFAULT_BOLD);
 
         // kepala gitar
         rect.set(mid - u * 0.18f, h * 0.52f, mid + u * 0.18f, h * 0.80f);
@@ -135,9 +135,9 @@ public class TunerView extends View {
             float y = h * (0.565f + 0.0925f * row);
             float side = leftSide ? -1 : 1;
             float peg = mid + side * u * 0.31f;
-            float post = mid + side * u * 0.11f;
+            float post = mid + side * u * (0.14f - 0.04f * row);
             int color = i == string ? (inTune ? GREEN : Color.rgb(240, 165, 50)) : CREAM;
-            float nut = mid + side * u * (0.025f + 0.03f * (2 - row));
+            float nut = mid + side * u * (0.11f - 0.04f * row);
             line(canvas, post, y, nut, h * 0.80f, u * 0.005f, color);
             line(canvas, post, y, peg, y, u * 0.015f, DIM);
 

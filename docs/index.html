@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bujangga Tuner</title>
+<meta name="theme-color" content="#110f0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bujangga">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  html, body { margin: 0; height: 100%; background: #110f0d; overflow: hidden; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); box-sizing: border-box; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  button { position: fixed; left: 50%; top: 48%; transform: translate(-50%, -50%);
+    font: bold 18px system-ui, sans-serif; color: #2e2118; background: #e9d6aa;
+    border: 0; border-radius: 999px; padding: 14px 34px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="start">Mula tune</button>
+<script src="pitch.js"></script>
+<script>
+const NAMES = ["E2", "A2", "D3", "G3", "B3", "E4"];
+const HZ = [82.41, 110, 146.83, 196, 246.94, 329.63];
+const CREAM = "#e9d6aa", DIM = "#786c56", GREEN = "#8cdc5a", ORANGE = "#f0a532";
+const canvas = document.getElementById("c"), g = canvas.getContext("2d");
+const button = document.getElementById("start");
+let string = -1, hz = 0, cents = 0, message = "Tekan Mula tune";
+let audio = null;
+
+const zone = c => Math.abs(c) <= 10 ? GREEN : Math.abs(c) <= 25 ? "#e6d750" : Math.abs(c) <= 38 ? ORANGE : "#e16428";
+
+function setPitch(value) {
+  let nearest = 0, best = Infinity;
+  HZ.forEach((f, i) => {
+    const c = 1200 * Math.log2(value / f);
+    if (Math.abs(c) < Math.abs(best)) { best = c; nearest = i; }
+  });
+  cents = nearest === string ? cents * 0.5 + best * 0.5 : best;
+  string = nearest; hz = value;
+  draw();
+}
+
+function draw() {
+  const ratio = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * ratio; canvas.height = h * ratio;
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const u = Math.min(w, h / 1.9), mid = w / 2;
+  const text = (s, x, y, size, color, style = "", family = "system-ui, sans-serif") => {
+    g.fillStyle = color; g.textAlign = "center";
+    g.font = `${style} ${size}px ${family}`; g.fillText(s, x, y);
+  };
+  const line = (x1, y1, x2, y2, width, color) => {
+    g.strokeStyle = color; g.lineWidth = width;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  };
+  const box = (x, y, bw, bh, r) => {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + bw, y, x + bw, y + bh, r); g.arcTo(x + bw, y + bh, x, y + bh, r);
+    g.arcTo(x, y + bh, x, y, r); g.arcTo(x, y, x + bw, y, r);
+    g.closePath();
+  };
+  const circle = (x, y, r, color) => {
+    g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  };
+
+  g.strokeStyle = CREAM; g.lineWidth = u * 0.008;
+  box(u * 0.025, u * 0.025, w - u * 0.05, h - u * 0.05, u * 0.08); g.stroke();
+  text("Bujangga", mid, h * 0.075, u * 0.11, CREAM, "italic bold", "Georgia, serif");
+  text("\u2014  T U N E R  \u2014", mid, h * 0.075 + u * 0.065, u * 0.038, CREAM);
+
+  const found = string >= 0, inTune = found && Math.abs(cents) <= 5;
+  const cy = h * 0.37, r = u * 0.40;
+  const point = (c, len) => {
+    const a = c * 1.4 * Math.PI / 180;
+    return [mid + Math.sin(a) * len, cy - Math.cos(a) * len];
+  };
+  for (let c = -50; c <= 50; c += 5)
+    line(...point(c, r * (c % 25 === 0 ? 0.86 : 0.91)), ...point(c, r), u * 0.016, zone(c));
+  line(mid, cy - r * 1.06, mid, cy - r * 1.14, u * 0.025, GREEN);
+  if (found) {
+    const c = Math.max(-50, Math.min(50, cents));
+    line(...point(c, r * 0.66), ...point(c, r * 1.04), u * 0.022, inTune ? GREEN : CREAM);
+  }
+  text(found ? NAMES[string] : "--", mid, h * 0.39, u * 0.22, inTune ? GREEN : CREAM, "italic bold", "Georgia, serif");
+  if (found) text(`${hz.toFixed(1)} Hz   (${cents >= 0 ? "+" : ""}${cents.toFixed(0)} cent)`, mid, h * 0.44, u * 0.045, DIM);
+  if (button.hidden || !found) {
+    const advice = !found ? message : inTune ? "Ngam!" : cents < 0 ? "Rendah: ketatkan tali" : "Tinggi: longgarkan tali";
+    if (button.hidden) text(advice, mid, h * 0.487, u * 0.055, inTune ? GREEN : CREAM, "bold");
+  }
+
+  g.fillStyle = "#2e2118"; g.strokeStyle = CREAM; g.lineWidth = u * 0.008;
+  box(mid - u * 0.18, h * 0.52, u * 0.36, h * 0.28, u * 0.07); g.fill(); g.stroke();
+  NAMES.forEach((name, i) => {
+    const left = i < 3, row = left ? 2 - i : i - 3, side = left ? -1 : 1;
+    const y = h * (0.565 + 0.0925 * row);
+    const peg = mid + side * u * 0.31, post = mid + side * u * (0.14 - 0.04 * row);
+    const color = i === string ? (inTune ? GREEN : ORANGE) : CREAM;
+    line(post, y, mid + side * u * (0.11 - 0.04 * row), h * 0.8, u * 0.005, color);
+    line(post, y, peg, y, u * 0.015, DIM);
+    circle(post, y, u * 0.022, color);
+    circle(peg, y, u * 0.063, color);
+    text(name, peg, y + u * 0.018, u * 0.05, "#2e2118", "bold");
+  });
+  line(w * 0.18, h * 0.84, w * 0.82, h * 0.84, u * 0.008, "#a5482a");
+  text("Bujangga Tuner v1.3", mid, h * 0.89, u * 0.045, CREAM);
+  text("by Ams Jelapang", mid, h * 0.925, u * 0.035, DIM);
+}
+
+async function start() {
+  try {
+    // AudioContext mesti dibuat terus selepas tap (syarat Safari)
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    await context.resume();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 4096;
+    const source = context.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const buffer = new Float32Array(analyser.fftSize);
+    audio = { context, stream, source, timer: setInterval(() => {
+      analyser.getFloatTimeDomainData(buffer);
+      const f = detectPitch(buffer, context.sampleRate);
+      if (f > 0) setPitch(f);
+    }, 100) };
+    button.hidden = true;
+    message = "Petik satu tali";
+  } catch (e) {
+    message = "Mikrofon tak boleh dibuka";
+    button.hidden = true;
+    setTimeout(() => { button.hidden = false; }, 2500);
+  }
+  draw();
+}
+
+// lepaskan mikrofon bila app disorok
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || !audio) return;
+  clearInterval(audio.timer);
+  audio.stream.getTracks().forEach(t => t.stop());
+  audio.context.close();
+  audio = null;
+  button.hidden = false;
+  string = -1;
+  message = "Tekan Mula tune";
+  draw();
+});
+
+button.addEventListener("click", start);
+window.addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>
