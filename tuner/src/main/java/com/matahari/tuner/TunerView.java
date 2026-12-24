@@ -1,16 +1,23 @@
 package com.matahari.tuner;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.view.MotionEvent;
 import android.view.View;
 
 public class TunerView extends View {
-    private static final String[] NAMES = {"E2", "A2", "D3", "G3", "B3", "E4"};
-    private static final double[] HZ = {82.41, 110.00, 146.83, 196.00, 246.94, 329.63};
+    private final SharedPreferences prefs;
+    private final RectF chip = new RectF();
+    private final double[] recent = new double[3];
+    private int count;
+    private int selected;
+    private Tuning tuning;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private String message = "Petik satu tali";
@@ -20,6 +27,38 @@ public class TunerView extends View {
     public TunerView(Context context) {
         super(context);
         paint.setTextAlign(Paint.Align.CENTER);
+        prefs = context.getSharedPreferences("tuner", Context.MODE_PRIVATE);
+        select(prefs.getInt("tuning", 0));
+    }
+
+    private void select(int index) {
+        selected = index >= 0 && index < Tuning.ALL.length ? index : 0;
+        tuning = Tuning.ALL[selected];
+        string = -1;
+        count = 0;
+        prefs.edit().putInt("tuning", selected).apply();
+        invalidate();
+    }
+
+    private void showPicker() {
+        String[] items = new String[Tuning.ALL.length];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = Tuning.ALL[i].label + "  (" + String.join(" ", Tuning.ALL[i].names).replaceAll("[0-9]", "") + ")";
+        }
+        new AlertDialog.Builder(getContext(), android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Pilih tuning")
+                .setSingleChoiceItems(items, selected, (dialog, which) -> {
+                    select(which);
+                    dialog.dismiss();
+                })
+                .show();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (!chip.contains(event.getX(), event.getY())) return super.onTouchEvent(event);
+        if (event.getAction() == MotionEvent.ACTION_UP) showPicker();
+        return true;
     }
 
     public void setMessage(String text) {
@@ -27,11 +66,18 @@ public class TunerView extends View {
         invalidate();
     }
 
-    public void setPitch(double value) {
+    public void setPitch(double reading) {
+        // median 3 bacaan terakhir untuk buang lompatan sekali-sekala
+        recent[count++ % 3] = reading;
+        double value = reading;
+        if (count >= 3) {
+            double a = recent[0], b = recent[1], c = recent[2];
+            value = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+        }
         int nearest = 0;
         double best = Double.MAX_VALUE;
-        for (int i = 0; i < HZ.length; i++) {
-            double c = 1200 * Math.log(value / HZ[i]) / Math.log(2);
+        for (int i = 0; i < 6; i++) {
+            double c = 1200 * Math.log(value / tuning.hz[i]) / Math.log(2);
             if (Math.abs(c) < Math.abs(best)) {
                 best = c;
                 nearest = i;
@@ -111,7 +157,7 @@ public class TunerView extends View {
                     mid + sin * r * 1.04f, cy - cos * r * 1.04f, u * 0.022f, inTune ? GREEN : CREAM);
         }
 
-        text(canvas, found ? NAMES[string] : "--", mid, h * 0.39f, u * 0.22f, inTune ? GREEN : CREAM, serif);
+        text(canvas, found ? tuning.names[string] : "--", mid, h * 0.39f, u * 0.22f, inTune ? GREEN : CREAM, serif);
         if (found) {
             text(canvas, String.format("%.1f Hz   (%+.0f cent)", hz, cents), mid, h * 0.44f, u * 0.045f, DIM, Typeface.DEFAULT);
         }
@@ -129,7 +175,7 @@ public class TunerView extends View {
         canvas.drawRoundRect(rect, u * 0.07f, u * 0.07f, paint);
 
         // tali 0-2 di kiri (E2 paling bawah), 3-5 di kanan
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < 6; i++) {
             boolean leftSide = i < 3;
             int row = leftSide ? 2 - i : i - 3;
             float y = h * (0.565f + 0.0925f * row);
@@ -145,13 +191,19 @@ public class TunerView extends View {
             paint.setColor(color);
             canvas.drawCircle(post, y, u * 0.022f, paint);
             canvas.drawCircle(peg, y, u * 0.063f, paint);
-            text(canvas, NAMES[i], peg, y + u * 0.018f, u * 0.05f, WOOD, Typeface.DEFAULT_BOLD);
+            text(canvas, tuning.names[i], peg, y + u * 0.018f, u * 0.05f, WOOD, Typeface.DEFAULT_BOLD);
         }
 
-        line(canvas, w * 0.18f, h * 0.84f, w * 0.82f, h * 0.84f, u * 0.008f, RUST);
+        // butang pilih tuning
+        chip.set(mid - u * 0.3f, h * 0.84f - u * 0.048f, mid + u * 0.3f, h * 0.84f + u * 0.048f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(u * 0.008f);
+        paint.setColor(RUST);
+        canvas.drawRoundRect(chip, u * 0.048f, u * 0.048f, paint);
+        text(canvas, tuning.label + "  \u25BE", mid, h * 0.84f + u * 0.018f, u * 0.05f, CREAM, Typeface.DEFAULT_BOLD);
 
         // versi dan kredit
-        text(canvas, "Bujangga Tuner v" + BuildConfig.VERSION_NAME, mid, h * 0.89f, u * 0.045f, CREAM, Typeface.DEFAULT);
-        text(canvas, "by Ams Jelapang", mid, h * 0.925f, u * 0.035f, DIM, Typeface.DEFAULT);
+        text(canvas, "Bujangga Tuner v" + BuildConfig.VERSION_NAME, mid, h * 0.905f, u * 0.045f, CREAM, Typeface.DEFAULT);
+        text(canvas, "by Ams Jelapang", mid, h * 0.94f, u * 0.035f, DIM, Typeface.DEFAULT);
     }
 }

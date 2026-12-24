@@ -17,7 +17,10 @@
     font: bold 18px system-ui, sans-serif; color: #2e2118; background: #e9d6aa;
     border: 0; border-radius: 999px; padding: 14px 34px; }
   button { white-space: nowrap; }
-  #help { position: fixed; left: 8%; right: 8%; top: 52%; bottom: 17%; margin: 0; padding: 16px;
+  #tuning { position: fixed; box-sizing: border-box; padding: 0; appearance: none; -webkit-appearance: none;
+    text-align: center; text-align-last: center; font-family: system-ui, sans-serif; font-weight: bold;
+    color: #e9d6aa; background: #110f0d; border: 2px solid #a5482a; border-radius: 999px; }
+  #help { position: fixed; left: 8%; right: 8%; top: 52%; bottom: 19%; margin: 0; padding: 16px;
     display: flex; align-items: center; justify-content: center; overflow: auto;
     font: 15px/1.5 system-ui, sans-serif; color: #e9d6aa; background: #2e2118;
     border: 2px solid #e9d6aa; border-radius: 16px; text-align: center; white-space: pre-line; }
@@ -26,13 +29,23 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<select id="tuning" aria-label="Pilih tuning"></select>
 <button id="start">&#127908; Hidupkan mic</button>
 <p id="help">Tekan butang "Hidupkan mic",
 kemudian pilih Allow / Benarkan.</p>
-<script src="pitch.js"></script>
+<script src="pitch.js?v=1.4"></script>
 <script>
-const NAMES = ["E2", "A2", "D3", "G3", "B3", "E4"];
-const HZ = [82.41, 110, 146.83, 196, 246.94, 329.63];
+// [nama, nota, nombor MIDI] dari tali paling tebal ke paling halus
+const TUNINGS = [
+  ["Standard E", "E2 A2 D3 G3 B3 E4", [40, 45, 50, 55, 59, 64]],
+  ["Eb Standard", "Eb2 Ab2 Db3 Gb3 Bb3 Eb4", [39, 44, 49, 54, 58, 63]],
+  ["D Standard", "D2 G2 C3 F3 A3 D4", [38, 43, 48, 53, 57, 62]],
+  ["Drop D", "D2 A2 D3 G3 B3 E4", [38, 45, 50, 55, 59, 64]],
+  ["Drop C#", "C#2 G#2 C#3 F#3 A#3 D#4", [37, 44, 49, 54, 58, 63]],
+  ["Drop C", "C2 G2 C3 F3 A3 D4", [36, 43, 48, 53, 57, 62]],
+  ["Drop B", "B1 F#2 B2 E3 G#3 C#4", [35, 42, 47, 52, 56, 61]]
+];
+let NAMES, HZ, recent = [];
 const CREAM = "#e9d6aa", DIM = "#786c56", GREEN = "#8cdc5a", ORANGE = "#f0a532";
 const canvas = document.getElementById("c"), g = canvas.getContext("2d");
 const button = document.getElementById("start");
@@ -43,7 +56,21 @@ let audio = null;
 
 const zone = c => Math.abs(c) <= 10 ? GREEN : Math.abs(c) <= 25 ? "#e6d750" : Math.abs(c) <= 38 ? ORANGE : "#e16428";
 
-function setPitch(value) {
+const picker = document.getElementById("tuning");
+TUNINGS.forEach(([label, notes], i) => picker.add(new Option(`${label}  (${notes.replace(/\d/g, "")})`, i)));
+function select(i) {
+  if (!TUNINGS[i]) i = 0;
+  picker.value = i;
+  NAMES = TUNINGS[i][1].split(" ");
+  HZ = TUNINGS[i][2].map(m => 440 * 2 ** ((m - 69) / 12));
+  string = -1; recent = [];
+  try { localStorage.setItem("tuning", i); } catch (e) {}
+}
+
+function setPitch(reading) {
+  // median 3 bacaan terakhir untuk buang lompatan sekali-sekala
+  recent = [...recent, reading].slice(-3);
+  const value = recent.length < 3 ? reading : [...recent].sort((a, b) => a - b)[1];
   let nearest = 0, best = Infinity;
   HZ.forEach((f, i) => {
     const c = 1200 * Math.log2(value / f);
@@ -117,9 +144,14 @@ function draw() {
     circle(peg, y, u * 0.063, color);
     text(name, peg, y + u * 0.018, u * 0.05, "#2e2118", "bold");
   });
-  line(w * 0.18, h * 0.84, w * 0.82, h * 0.84, u * 0.008, "#a5482a");
-  text("Bujangga Tuner v1.3", mid, h * 0.89, u * 0.045, CREAM);
-  text("by Ams Jelapang", mid, h * 0.925, u * 0.035, DIM);
+  // pilihan tuning diletak atas kanvas
+  const area = canvas.getBoundingClientRect();
+  Object.assign(picker.style, {
+    left: `${area.left + mid - u * 0.43}px`, top: `${area.top + h * 0.84 - u * 0.048}px`,
+    width: `${u * 0.86}px`, height: `${u * 0.096}px`, fontSize: `${u * 0.045}px`
+  });
+  text("Bujangga Tuner v1.4", mid, h * 0.905, u * 0.045, CREAM);
+  text("by Ams Jelapang", mid, h * 0.94, u * 0.035, DIM);
 }
 
 async function start() {
@@ -132,7 +164,7 @@ async function start() {
     });
     await context.resume();
     const analyser = context.createAnalyser();
-    analyser.fftSize = 4096;
+    analyser.fftSize = 8192;
     const source = context.createMediaStreamSource(stream);
     source.connect(analyser);
     const buffer = new Float32Array(analyser.fftSize);
@@ -140,7 +172,7 @@ async function start() {
       analyser.getFloatTimeDomainData(buffer);
       const f = detectPitch(buffer, context.sampleRate);
       if (f > 0) setPitch(f);
-    }, 100) };
+    }, 60) };
     button.hidden = true;
     showHelp("");
     message = "Petik satu tali";
@@ -168,7 +200,11 @@ document.addEventListener("visibilitychange", () => {
 });
 
 button.addEventListener("click", start);
+picker.addEventListener("change", () => { select(+picker.value); draw(); });
 window.addEventListener("resize", draw);
+let saved = 0;
+try { saved = +localStorage.getItem("tuning") || 0; } catch (e) {}
+select(saved);
 draw();
 </script>
 </body>

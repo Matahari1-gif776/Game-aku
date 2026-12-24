@@ -11,7 +11,8 @@ import android.view.WindowManager;
 
 public class MainActivity extends Activity {
     private static final int RATE = 44100;
-    private static final int SIZE = 4096;
+    private static final int SIZE = 8192;
+    private static final int HOP = 2048; // baca semula setiap ~46 ms
 
     private TunerView view;
     private volatile boolean running;
@@ -69,7 +70,7 @@ public class MainActivity extends Activity {
 
     private void listen() {
         int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE,
+        AudioRecord recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, SIZE * 4));
         if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
             recorder.release();
@@ -77,15 +78,16 @@ public class MainActivity extends Activity {
             return;
         }
         short[] buffer = new short[SIZE];
+        short[] chunk = new short[HOP];
+        int filled = 0;
         recorder.startRecording();
         while (running) {
-            int read = 0;
-            while (running && read < SIZE) {
-                int n = recorder.read(buffer, read, SIZE - read);
-                if (n <= 0) break;
-                read += n;
-            }
-            if (read < SIZE) continue;
+            int n = recorder.read(chunk, 0, HOP);
+            if (n <= 0) continue;
+            System.arraycopy(buffer, n, buffer, 0, SIZE - n);
+            System.arraycopy(chunk, 0, buffer, SIZE - n, n);
+            filled = Math.min(SIZE, filled + n);
+            if (filled < SIZE) continue;
             double hz = Pitch.detect(buffer, RATE);
             if (hz > 0) runOnUiThread(() -> view.setPitch(hz));
         }
