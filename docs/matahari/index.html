@@ -46,6 +46,7 @@ const TUNINGS = [
 ];
 const screenEl = document.getElementById("screen"), input = document.getElementById("cmd");
 let tuning = 0, audio = null, starting = false, recent = [], last = null, lastHeard = 0;
+let sound = true, inTune = 0, beeped = -1, muteUntil = 0;
 
 function print(text = "", cls = "") {
   const line = document.createElement("div");
@@ -55,7 +56,22 @@ function print(text = "", cls = "") {
   while (screenEl.childElementCount > 300) screenEl.firstElementChild.remove();
   screenEl.scrollTop = screenEl.scrollHeight;
 }
-const forget = () => { recent = []; last = null; };
+const forget = () => { recent = []; last = null; inTune = 0; beeped = -1; };
+
+// beep ala PC speaker: gelombang segi empat
+function beep() {
+  if (!sound || !audio) return;
+  const { context } = audio;
+  const osc = context.createOscillator(), gain = context.createGain();
+  osc.type = "square";
+  osc.frequency.value = 1000;
+  gain.gain.value = 0.15;
+  osc.connect(gain).connect(context.destination);
+  osc.start();
+  osc.stop(context.currentTime + 0.15);
+  // jangan dengar bunyi sendiri
+  muteUntil = Date.now() + 500;
+}
 
 function setTuning(i) {
   tuning = i; forget();
@@ -66,6 +82,7 @@ function setTuning(i) {
 
 function hear(reading) {
   const now = Date.now();
+  if (now < muteUntil) { lastHeard = now; return; }
   if (now - lastHeard > 800) forget(); // senyap sekejap = petikan baru
   lastHeard = now;
   recent = [...recent, reading].slice(-3);
@@ -79,6 +96,10 @@ function hear(reading) {
   });
   cents = Math.round(cents);
   const state = Math.abs(cents) <= 5 ? "ok" : cents < 0 ? "flat" : "sharp";
+  // beep sekali bila 3 bacaan berturut-turut ngam
+  if (string !== beeped) beeped = -1;
+  inTune = state === "ok" ? inTune + 1 : 0;
+  if (inTune >= 3 && beeped !== string) { beeped = string; beep(); }
   // baris baru hanya bila ada perubahan
   if (last && last.string === string && last.state === state &&
       (state === "ok" || Math.abs(last.cents - cents) < 4 || now - last.time < 250)) return;
@@ -140,6 +161,9 @@ function run(text) {
   if (name === "mic") {
     if (arg === "off" || (!arg && audio)) micOff();
     else micOn();
+  } else if (name === "sound") {
+    sound = arg ? arg !== "off" : !sound;
+    print(`Sound ${sound ? "on" : "off"}.`, "head");
   } else if (name === "tune") {
     const i = TUNINGS.findIndex((t, n) => t[0] === arg || String(n + 1) === arg);
     if (i >= 0) return setTuning(i);
@@ -151,10 +175,11 @@ function run(text) {
     print("MIC       hidup / tutup mikrofon");
     print("TUNE      senarai tuning");
     print("TUNE <x>  pilih tuning");
+    print("SOUND     hidup / tutup beep");
     print("CLS       kosongkan skrin");
     print("VER       versi");
   } else if (name === "cls") { screenEl.replaceChildren(); forget(); }
-  else if (name === "ver") print("MATAHARITUNER.EXE Version 1.0");
+  else if (name === "ver") print("MATAHARITUNER.EXE Version 1.1");
   else print("Bad command or file name", "err");
 }
 
@@ -167,7 +192,7 @@ document.querySelectorAll("nav button").forEach(b => b.addEventListener("click",
 // lepaskan mikrofon bila app disorok
 document.addEventListener("visibilitychange", () => { if (document.hidden && audio) micOff(); });
 
-print("MATAHARITUNER.EXE  Version 1.0", "head");
+print("MATAHARITUNER.EXE  Version 1.1", "head");
 print("(C) Ams Jelapang");
 print();
 try { tuning = +localStorage.getItem("matahari.tuning") || 0; } catch (e) {}
