@@ -1,0 +1,24 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.matahari.pelitasenja'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.matahari.pelitasenja'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Guna terus fail web di docs/rpg supaya kod game tak perlu disalin.
+    sourceSets { main { assets.srcDirs = ['../docs/rpg'] } }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

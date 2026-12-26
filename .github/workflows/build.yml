@@ -25,3 +25,7 @@ jobs:
         with:
           name: tuner-apk
           path: tuner/build/outputs/apk/debug/tuner-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpg-apk
+          path: rpg/build/outputs/apk/debug/rpg-debug.apk
